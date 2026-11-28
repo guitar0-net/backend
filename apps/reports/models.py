@@ -56,15 +56,15 @@ class Report(models.Model):
         help_text="UUID песни, урока или курса; число для аккорда или схемы",
     )
     target_title = models.CharField(
-        "Название объекта на момент отчёта", max_length=255, blank=True, default=""
+        "Название объекта на момент обращения", max_length=255, blank=True, default=""
     )
     target_updated_at = models.DateTimeField(
-        "Объект обновлён (на момент отчёта)", null=True, blank=True
+        "Объект обновлён (на момент обращения)", null=True, blank=True
     )
     target_missing = models.BooleanField(
         "Объект не найден",
         default=False,
-        help_text="Объекта с таким ID не было на момент отчёта",
+        help_text="Объекта с таким ID не было на момент обращения",
     )
     content_version = models.DateTimeField(
         "Версия контента у клиента",
@@ -103,12 +103,12 @@ class Report(models.Model):
         default=ReportStatus.NEW,
     )
     staff_note = models.TextField("Заметка", blank=True, default="")
-    created_at = models.DateTimeField("Создан", auto_now_add=True)
-    updated_at = models.DateTimeField("Обновлён", auto_now=True)
+    created_at = models.DateTimeField("Создано", auto_now_add=True)
+    updated_at = models.DateTimeField("Обновлено", auto_now=True)
 
     class Meta:
-        verbose_name = "Отчёт пользователя"
-        verbose_name_plural = "Отчёты пользователей"
+        verbose_name = "Обращение пользователя"
+        verbose_name_plural = "Обращения пользователей"
         ordering: ClassVar[list[str]] = ["-created_at"]
         indexes: ClassVar[list[models.Index]] = [
             models.Index(fields=["target_type", "target_id"], name="report_target_idx"),
