@@ -139,7 +139,7 @@ def test_report_admin_shows_the_platform_alone_without_a_version() -> None:
     assert shown == report.get_platform_display()
 
 
-def _outdated(target_type: str, version: datetime, edited: datetime) -> bool | None:
+def _outdated(target_type: str, version: datetime, edited: datetime) -> str:
     report = ReportFactory.build(
         target_type=target_type,
         target_id=str(uuid.uuid4()),
@@ -158,7 +158,7 @@ def test_report_admin_flags_a_song_edited_after_the_client_synced(
         ReportTargetType.SONG, synced, synced + timedelta(minutes=fake.pyint(1))
     )
 
-    assert outdated is True
+    assert outdated == "Да"
 
 
 def test_report_admin_does_not_flag_a_song_the_client_already_had(
@@ -170,20 +170,20 @@ def test_report_admin_does_not_flag_a_song_the_client_already_had(
         ReportTargetType.LESSON, edited + timedelta(minutes=fake.pyint(1)), edited
     )
 
-    assert outdated is False
+    assert outdated == "Нет"
 
 
-def test_report_admin_cannot_tell_staleness_for_a_course(fake: Faker) -> None:
+def test_report_admin_says_staleness_is_unknown_for_a_course(fake: Faker) -> None:
     synced = fake.date_time(tzinfo=UTC)
 
     outdated = _outdated(
         ReportTargetType.COURSE, synced, synced + timedelta(minutes=fake.pyint(1))
     )
 
-    assert outdated is None
+    assert outdated == "Неизвестно"
 
 
-def test_report_admin_cannot_tell_staleness_without_a_client_version() -> None:
+def test_report_admin_says_staleness_is_unknown_without_a_client_version() -> None:
     report = ReportFactory.build(
         target_type=ReportTargetType.SONG,
         target_id=str(uuid.uuid4()),
@@ -192,4 +192,40 @@ def test_report_admin_cannot_tell_staleness_without_a_client_version() -> None:
 
     outdated = ReportAdmin(Report, AdminSite()).client_content_outdated(report)
 
-    assert outdated is None
+    assert outdated == "Неизвестно"
+
+
+def test_report_admin_spells_out_a_missing_target() -> None:
+    report = ReportFactory.build(target_missing=True)
+
+    shown = ReportAdmin(Report, AdminSite()).target_missing_label(report)
+
+    assert shown == "Да"
+
+
+@pytest.mark.django_db
+def test_report_admin_shows_the_message_on_the_request_page(
+    admin_client: Client, fake: Faker
+) -> None:
+    report = ReportFactory.create(message=fake.sentence())
+
+    response = admin_client.get(
+        reverse("admin:reports_report_change", args=[report.pk])
+    )
+
+    assert report.message in response.content.decode()
+
+
+@pytest.mark.django_db
+def test_report_admin_lays_the_request_page_out_in_two_columns(
+    admin_client: Client,
+) -> None:
+    report = ReportFactory.create()
+
+    response = admin_client.get(
+        reverse("admin:reports_report_change", args=[report.pk])
+    )
+
+    assert "admin/reports/report/change_form.html" in [
+        template.name for template in response.templates
+    ]
