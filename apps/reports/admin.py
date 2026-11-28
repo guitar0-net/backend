@@ -4,15 +4,20 @@
 
 """Admin settings for the reports app."""
 
-from typing import ClassVar
+from typing import ClassVar, Final
 
 from django.contrib import admin, messages
 from django.db.models import QuerySet
 from django.http import HttpRequest
+from django.utils.html import format_html
+from django.utils.safestring import SafeString
+from django.utils.text import Truncator
 
 from apps.reports.constants import CONTENT_VERSIONED_TARGET_TYPES, ReportStatus
 from apps.reports.models import Report
 from apps.reports.services import set_reports_status
+
+MESSAGE_PREVIEW_LENGTH: Final = 150
 
 
 @admin.register(Report)
@@ -20,22 +25,23 @@ class ReportAdmin(admin.ModelAdmin):  # type: ignore[type-arg]
     """Admin interface for the Report model.
 
     What the user submitted is read-only; staff only move the report through
-    its statuses and keep a note. Deleting stays allowed so a user's request
-    to erase their data can be honoured.
+    its statuses — right in the list, or in bulk with the actions — and keep
+    a note. Deleting stays allowed so a user's request to erase their data
+    can be honoured.
     """
 
     list_display = (
-        "created_at",
         "target_type",
         "target_title",
-        "client_content_outdated",
         "reason",
+        "message_preview",
+        "created_at",
+        "client_os",
         "status",
-        "platform",
-        "app_version",
-        "contact_email",
     )
-    list_filter = ("status", "target_type", "target_missing", "reason", "platform")
+    list_display_links = ("target_type",)
+    list_editable = ("status",)
+    list_filter = ("status", "target_type", "reason", "platform")
     search_fields = (
         "target_id",
         "target_title",
@@ -44,7 +50,7 @@ class ReportAdmin(admin.ModelAdmin):  # type: ignore[type-arg]
         "device_id",
         "user__email",
     )
-    date_hierarchy = "created_at"
+    empty_value_display = "—"
     fields = (
         "status",
         "staff_note",
@@ -73,6 +79,19 @@ class ReportAdmin(admin.ModelAdmin):  # type: ignore[type-arg]
         field for field in fields if field not in {"status", "staff_note"}
     )
     actions = ("mark_in_progress", "mark_resolved", "mark_rejected")
+
+    @admin.display(description="Сообщение")
+    def message_preview(self, report: Report) -> SafeString | None:  # noqa: PLR6301
+        """Show the start of the message, with the full text on hover."""
+        if not report.message:
+            return None
+        preview = Truncator(report.message).chars(MESSAGE_PREVIEW_LENGTH)
+        return format_html('<span title="{}">{}</span>', report.message, preview)
+
+    @admin.display(description="ОС", ordering="platform")
+    def client_os(self, report: Report) -> str:  # noqa: PLR6301
+        """Join the platform and its version, e.g. "Android 14"."""
+        return f"{report.get_platform_display()} {report.os_version}".strip()
 
     @admin.display(description="У клиента старая версия", boolean=True)
     def client_content_outdated(self, report: Report) -> bool | None:  # noqa: PLR6301

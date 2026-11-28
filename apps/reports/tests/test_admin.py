@@ -12,10 +12,11 @@ from django.contrib.admin.sites import AdminSite
 from django.http import HttpRequest
 from django.test import Client
 from django.urls import reverse
+from django.utils.html import strip_tags
 from faker import Faker
 
 from apps.reports.admin import ReportAdmin
-from apps.reports.constants import ReportStatus, ReportTargetType
+from apps.reports.constants import ClientPlatform, ReportStatus, ReportTargetType
 from apps.reports.models import Report
 from apps.reports.tests.factories import ReportFactory
 
@@ -62,6 +63,80 @@ def test_report_admin_lets_staff_change_the_status_from_the_form(
 
     report.refresh_from_db()
     assert report.status == ReportStatus.RESOLVED
+
+
+@pytest.mark.django_db
+def test_report_admin_lets_staff_change_the_status_from_the_list(
+    admin_client: Client,
+) -> None:
+    report = ReportFactory.create(status=ReportStatus.NEW)
+
+    admin_client.post(
+        reverse("admin:reports_report_changelist"),
+        {
+            "form-TOTAL_FORMS": "1",
+            "form-INITIAL_FORMS": "1",
+            "form-0-id": str(report.pk),
+            "form-0-status": ReportStatus.IN_PROGRESS,
+            "_save": "Сохранить",
+        },
+    )
+
+    report.refresh_from_db()
+    assert report.status == ReportStatus.IN_PROGRESS
+
+
+@pytest.mark.django_db
+def test_report_admin_lists_reports_with_their_messages(
+    admin_client: Client, fake: Faker
+) -> None:
+    message = fake.sentence()
+    ReportFactory.create(message=message)
+
+    response = admin_client.get(reverse("admin:reports_report_changelist"))
+
+    assert message in response.content.decode()
+
+
+def test_report_admin_shortens_a_long_message_in_the_list(fake: Faker) -> None:
+    report = ReportFactory.build(message=" ".join(fake.words(nb=200)))
+
+    preview = ReportAdmin(Report, AdminSite()).message_preview(report)
+
+    assert len(strip_tags(str(preview))) < len(report.message)
+
+
+def test_report_admin_keeps_the_full_message_on_hover(fake: Faker) -> None:
+    report = ReportFactory.build(message=" ".join(fake.words(nb=200)))
+
+    preview = ReportAdmin(Report, AdminSite()).message_preview(report)
+
+    assert f'title="{report.message}"' in str(preview)
+
+
+def test_report_admin_shows_no_preview_for_a_report_without_message() -> None:
+    report = ReportFactory.build(message="")
+
+    preview = ReportAdmin(Report, AdminSite()).message_preview(report)
+
+    assert preview is None
+
+
+def test_report_admin_joins_the_platform_and_its_version(fake: Faker) -> None:
+    version = fake.numerify("##.#")
+    report = ReportFactory.build(platform=ClientPlatform.IOS, os_version=version)
+
+    shown = ReportAdmin(Report, AdminSite()).client_os(report)
+
+    assert shown == f"{report.get_platform_display()} {version}"
+
+
+def test_report_admin_shows_the_platform_alone_without_a_version() -> None:
+    report = ReportFactory.build(platform=ClientPlatform.WEB, os_version="")
+
+    shown = ReportAdmin(Report, AdminSite()).client_os(report)
+
+    assert shown == report.get_platform_display()
 
 
 def _outdated(target_type: str, version: datetime, edited: datetime) -> bool | None:
