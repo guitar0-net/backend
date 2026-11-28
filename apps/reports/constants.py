@@ -118,7 +118,7 @@ version is derived from. Course edits do not, and chords and schemes have no
 class ReportStatus(models.TextChoices):
     """Staff-side processing state of a report."""
 
-    NEW = "new", "Новый"
+    NEW = "new", "Новое"
     IN_PROGRESS = "in_progress", "В работе"
     RESOLVED = "resolved", "Исправлено"
     REJECTED = "rejected", "Отклонено"

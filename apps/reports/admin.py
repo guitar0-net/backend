@@ -99,7 +99,7 @@ class ReportAdmin(admin.ModelAdmin):  # type: ignore[type-arg]
     ) -> None:
         updated = set_reports_status(queryset, status)
         self.message_user(
-            request, f"Обновлено отчётов: {updated}", level=messages.SUCCESS
+            request, f"Обновлено обращений: {updated}", level=messages.SUCCESS
         )
 
     @admin.action(description="Взять в работу")
