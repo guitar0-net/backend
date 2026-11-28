@@ -52,6 +52,9 @@ WORKDIR /app
 # zlib1g likewise: the base image ships 1.3.1-1+b1, vulnerable to
 # CVE-2026-76844 and CVE-2026-85091 (both HIGH); fixed in 1.3.1-1+deb13u1.
 #
+# libzstd1 too: 1.5.7+dfsg-1 has CVE-2026-124851 (HIGH, uninitialized buffer
+# leaked through decompressed output); fixed in 1.5.7+dfsg-1+deb13u1.
+#
 # This is a stopgap, not a permanent hand-managed pin: the build uses
 # `pull: true`, so once the python image is rebuilt against current
 # trixie-security the line becomes a no-op and can be dropped.
@@ -66,7 +69,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     libharfbuzz-subset0 \
     shared-mime-info \
     fonts-liberation \
-    && apt-get install -y --no-install-recommends --only-upgrade util-linux apt zlib1g \
+    && apt-get install -y --no-install-recommends --only-upgrade util-linux apt zlib1g libzstd1 \
     && rm -rf /var/lib/apt/lists/*
 
 # Create non-root user
