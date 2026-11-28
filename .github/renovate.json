@@ -27,12 +27,12 @@
 
   "packageRules": [
     {
-      "matchManagers": ["pdm"],
+      "matchManagers": ["pep621"],
       "labels": ["dependencies", "python"]
     },
     {
-      "matchManagers": ["pdm"],
-      "matchDepTypes": ["dev", "test"],
+      "matchManagers": ["pep621"],
+      "matchDepTypes": ["project.optional-dependencies"],
       "groupName": "dev-dependencies"
     },
     {
