@@ -7,6 +7,7 @@
 from typing import ClassVar, Final
 
 from django.contrib import admin, messages
+from django.contrib.admin.utils import flatten_fieldsets
 from django.db.models import QuerySet
 from django.http import HttpRequest
 from django.utils.html import format_html
@@ -51,32 +52,52 @@ class ReportAdmin(admin.ModelAdmin):  # type: ignore[type-arg]
         "user__email",
     )
     empty_value_display = "—"
-    fields = (
-        "status",
-        "staff_note",
-        "target_type",
-        "target_id",
-        "target_title",
-        "target_updated_at",
-        "target_missing",
-        "content_version",
-        "client_content_outdated",
-        "reason",
-        "message",
-        "contact_email",
-        "user",
-        "device_id",
-        "platform",
-        "app_version",
-        "os_version",
-        "locale",
-        "screen",
-        "id",
-        "created_at",
-        "updated_at",
+    fieldsets = (
+        ("Обработка", {"fields": ("status", "staff_note")}),
+        (
+            "Обращение",
+            {
+                "fields": (
+                    "target_type",
+                    "target_title",
+                    "reason",
+                    "message",
+                    "contact_email",
+                    "created_at",
+                )
+            },
+        ),
+        (
+            "Объект",
+            {
+                "fields": (
+                    "target_id",
+                    "target_updated_at",
+                    "target_missing_label",
+                    "content_version",
+                    "client_content_outdated",
+                )
+            },
+        ),
+        (
+            "Устройство",
+            {
+                "fields": (
+                    "client_os",
+                    "app_version",
+                    "locale",
+                    "screen",
+                    "device_id",
+                    "user",
+                )
+            },
+        ),
+        ("Служебное", {"fields": ("id", "updated_at"), "classes": ("collapse",)}),
     )
     readonly_fields: ClassVar[tuple[str, ...]] = tuple(
-        field for field in fields if field not in {"status", "staff_note"}
+        field
+        for field in flatten_fieldsets(fieldsets)
+        if field not in {"status", "staff_note"}
     )
     actions = ("mark_in_progress", "mark_resolved", "mark_rejected")
 
@@ -93,21 +114,27 @@ class ReportAdmin(admin.ModelAdmin):  # type: ignore[type-arg]
         """Join the platform and its version, e.g. "Android 14"."""
         return f"{report.get_platform_display()} {report.os_version}".strip()
 
-    @admin.display(description="У клиента старая версия", boolean=True)
-    def client_content_outdated(self, report: Report) -> bool | None:  # noqa: PLR6301
+    @admin.display(description="Объект не найден")
+    def target_missing_label(self, report: Report) -> str:  # noqa: PLR6301
+        """Spell the flag out, as `client_content_outdated` does."""
+        return "Да" if report.target_missing else "Нет"
+
+    @admin.display(description="У клиента старая версия")
+    def client_content_outdated(self, report: Report) -> str:  # noqa: PLR6301
         """Tell whether the item was edited after the client last synced.
 
-        Such a report may already be fixed and can be closed. None means it
-        cannot be told: the client sent no version, or the target type does
-        not move the sync version.
+        Such a report may already be fixed and can be closed. It cannot be
+        told when the client sent no version or the target type does not move
+        the sync version. Spelled out rather than shown as the admin's icons:
+        a red cross reads as a fault, though "no" is the normal case here.
         """
         if (
             report.target_type not in CONTENT_VERSIONED_TARGET_TYPES
             or report.content_version is None
             or report.target_updated_at is None
         ):
-            return None
-        return report.content_version < report.target_updated_at
+            return "Неизвестно"
+        return "Да" if report.content_version < report.target_updated_at else "Нет"
 
     def has_add_permission(self, request: HttpRequest) -> bool:  # noqa: PLR6301
         """Disallow creating reports by hand; they come from users only."""
