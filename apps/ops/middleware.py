@@ -27,9 +27,7 @@ class PrometheusMiddleware:
     - http_response_size_bytes
     """
 
-    def __init__(
-        self, get_response: Callable[[HttpRequest], "HttpResponseBase"]
-    ) -> None:
+    def __init__(self, get_response: Callable[[HttpRequest], HttpResponseBase]) -> None:
         """Initialize middleware.
 
         Args:
@@ -37,7 +35,7 @@ class PrometheusMiddleware:
         """
         self.get_response = get_response
 
-    def __call__(self, request: HttpRequest) -> "HttpResponseBase":
+    def __call__(self, request: HttpRequest) -> HttpResponseBase:
         """Process the request and collect metrics.
 
         Args:
@@ -91,7 +89,7 @@ class PrometheusMiddleware:
             return UNMATCHED_ENDPOINT
         return f"/{match.route}"
 
-    def _process_request_with_metrics(self, request: HttpRequest) -> "HttpResponseBase":
+    def _process_request_with_metrics(self, request: HttpRequest) -> HttpResponseBase:
         """Process request and record metrics.
 
         ``http_requests_in_progress`` carries no endpoint label: it is raised
@@ -167,7 +165,7 @@ class PrometheusMiddleware:
                 pass
         return 0
 
-    def _get_response_size(self, response: "HttpResponseBase") -> int:  # noqa: PLR6301
+    def _get_response_size(self, response: HttpResponseBase) -> int:  # noqa: PLR6301
         """Get the size of the response body in bytes.
 
         Args:
