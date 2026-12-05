@@ -22,7 +22,7 @@ jobs:
 
     strategy:
       matrix:
-        python-version: ["3.14"]
+        python-version: ["3.15"]
 
     steps:
       - name: Checkout repository
@@ -55,7 +55,7 @@ jobs:
     runs-on: ubuntu-latest
     strategy:
       matrix:
-        python-version: ["3.14"]
+        python-version: ["3.15"]
 
     env:
       SECRET_KEY: "dummy-secret-key"
@@ -86,7 +86,7 @@ jobs:
     runs-on: ubuntu-latest
     strategy:
       matrix:
-        python-version: ["3.14"]
+        python-version: ["3.15"]
 
     env:
       SECRET_KEY: "dummy-secret-key"
@@ -148,7 +148,7 @@ jobs:
       - name: Set up PDM with cache
         uses: pdm-project/setup-pdm@v4
         with:
-          python-version: "3.14"
+          python-version: "3.15"
           version: "2.29.8"
           cache: true
           cache-dependency-path: |
