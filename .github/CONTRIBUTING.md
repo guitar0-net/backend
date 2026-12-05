@@ -4,9 +4,12 @@ SPDX-FileCopyrightText: 2025-2026 Andrey Kotlyar <guitar0.app@gmail.com>
 SPDX-License-Identifier: AGPL-3.0-or-later
 -->
 
-# Contributing to guitar0.net/server
+# Contributing to the Guitar0 backend
 
 Django + DRF REST API for a guitar education platform. Python, PDM, pytest.
+
+> Start with the [organization contributing guide](https://github.com/guitar0-net/.github/blob/main/CONTRIBUTING.md): it covers issues, branches,
+> commits, pull requests, and licensing of contributions. This file covers only what is specific to this repository.
 
 ## Getting Started
 
@@ -36,41 +39,12 @@ Before opening a PR, make sure the tests pass:
 make test
 ```
 
-## Branching
+## Branches and commits
 
-Branch names determine the PR label, which determines the release category. Use these prefixes:
+Besides the [shared branch prefixes](https://github.com/guitar0-net/.github/blob/main/CONTRIBUTING.md#branch-names), `deploy/` and `docker/` also get the `infrastructure` label.
 
-| Prefix                         | Label          | Release category  |
-| ------------------------------ | -------------- | ----------------- |
-| `feat/`                        | feature        | 🚀 Features       |
-| `fix/`, `hotfix/`              | bug            | 🐛 Bug Fixes      |
-| `security/`                    | security       | 🔒 Security       |
-| `infra/`, `ci/`, `deploy/`     | infrastructure | 🏗 Infrastructure |
-| `chore/`, `refactor/`, `docs/` | chore          | 🧹 Maintenance    |
-
-Example: `feat/chord-diagram`, `fix/login-redirect`.
-
-## Commits
-
-The project uses [Conventional Commits](https://www.conventionalcommits.org/) enforced by commitizen:
-
-```
-feat: add chord diagram to lesson page
-fix: resolve login redirect loop
-chore: update dependencies
-```
-
+Commit messages follow the [shared convention](https://github.com/guitar0-net/.github/blob/main/CONTRIBUTING.md#commit-messages) and are checked by commitizen.
 Run `pdm run cz commit` for an interactive prompt.
-
-## Issues
-
-Before starting significant work, open an issue to discuss the approach. For small bug fixes or typos a PR without an issue is fine.
-
-## Pull Requests
-
-- One concern per PR
-- **Edit the PR title before merging** — it appears verbatim in the GitHub Release changelog
-- We use **Squash and Merge** — the PR title becomes the single commit message on `main`
 
 ## Architecture
 
