@@ -55,6 +55,11 @@ WORKDIR /app
 # libzstd1 too: 1.5.7+dfsg-1 has CVE-2026-124851 (HIGH, uninitialized buffer
 # leaked through decompressed output); fixed in 1.5.7+dfsg-1+deb13u1.
 #
+# OpenSSL as well: 3.5.9-1~deb13u1 has CVE-2026-107494 and CVE-2026-124709
+# (both HIGH, QUIC denial of service); fixed in 3.5.10-1~deb13u1. The binary
+# packages libssl3t64, openssl and openssl-provider-legacy share one source,
+# so all three are named.
+#
 # This is a stopgap, not a permanent hand-managed pin: the build uses
 # `pull: true`, so once the python image is rebuilt against current
 # trixie-security the line becomes a no-op and can be dropped.
@@ -70,6 +75,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     shared-mime-info \
     fonts-liberation \
     && apt-get install -y --no-install-recommends --only-upgrade util-linux apt zlib1g libzstd1 \
+       libssl3t64 openssl openssl-provider-legacy \
     && rm -rf /var/lib/apt/lists/*
 
 # Create non-root user
