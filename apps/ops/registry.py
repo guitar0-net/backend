@@ -12,12 +12,10 @@ worker that answered.
 
 import os
 import threading
-from typing import TYPE_CHECKING
 
-if TYPE_CHECKING:
-    from prometheus_client import CollectorRegistry
+from prometheus_client import CollectorRegistry, multiprocess
 
-_registry: "CollectorRegistry | None" = None
+_registry: CollectorRegistry | None = None
 _lock = threading.Lock()
 
 
@@ -30,7 +28,7 @@ def _multiprocess_enabled() -> bool:
     return bool(os.environ.get("PROMETHEUS_MULTIPROC_DIR"))
 
 
-def get_registry() -> "CollectorRegistry":
+def get_registry() -> CollectorRegistry:
     """Get or create the singleton CollectorRegistry.
 
     Uses double-checked locking for thread-safe lazy initialization.
@@ -43,13 +41,11 @@ def get_registry() -> "CollectorRegistry":
     if _registry is None:
         with _lock:
             if _registry is None:
-                from prometheus_client import CollectorRegistry  # noqa: PLC0415
-
                 _registry = CollectorRegistry()
     return _registry
 
 
-def build_exposition_registry() -> "CollectorRegistry":
+def build_exposition_registry() -> CollectorRegistry:
     """Build the registry that one /metrics/ scrape should render.
 
     Returns:
@@ -57,8 +53,6 @@ def build_exposition_registry() -> "CollectorRegistry":
     """
     if not _multiprocess_enabled():
         return get_registry()
-
-    from prometheus_client import CollectorRegistry, multiprocess  # noqa: PLC0415
 
     registry = CollectorRegistry()
     multiprocess.MultiProcessCollector(registry)
