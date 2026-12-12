@@ -35,8 +35,12 @@ jobs:
             pdm.lock
             pyproject.toml
 
+      # setup-pdm falls back to an older cache via restore-key; its cached PyPI index
+      # pages predate releases in the new lock and fail the install with CandidateNotFound.
       - name: Install dependencies
-        run: pdm install --frozen-lockfile
+        run: |
+          pdm cache clear http
+          pdm install --frozen-lockfile
 
       - name: pip-audit — all locked dependencies
         run: pdm run audit
