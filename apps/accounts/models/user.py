@@ -33,7 +33,7 @@ class User(AbstractUser):
 
     REQUIRED_FIELDS: ClassVar[list[str]] = []
 
-    objects = UserManager["User"]()  # type: ignore[misc, assignment]
+    objects = UserManager["User"]()  # type: ignore[misc]
 
     @property
     def display_name(self) -> str:
