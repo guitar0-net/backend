@@ -60,6 +60,11 @@ WORKDIR /app
 # packages libssl3t64, openssl and openssl-provider-legacy share one source,
 # so all three are named.
 #
+# glibc also: 2.41-12+deb13u5 has CVE-2026-136270 (HIGH, privilege escalation
+# via an unsanitized OUTPUT_CHARSET passed to setuid programs); fixed in
+# 2.41-12+deb13u6. libc6 and libc-bin come from one source and must move
+# together, so both are named.
+#
 # This is a stopgap, not a permanent hand-managed pin: the build uses
 # `pull: true`, so once the python image is rebuilt against current
 # trixie-security the line becomes a no-op and can be dropped.
@@ -75,7 +80,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     shared-mime-info \
     fonts-liberation \
     && apt-get install -y --no-install-recommends --only-upgrade util-linux apt zlib1g libzstd1 \
-       libssl3t64 openssl openssl-provider-legacy \
+       libssl3t64 openssl openssl-provider-legacy libc6 libc-bin \
     && rm -rf /var/lib/apt/lists/*
 
 # Create non-root user
