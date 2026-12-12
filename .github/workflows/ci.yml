@@ -38,8 +38,12 @@ jobs:
             pdm.lock
             pyproject.toml
 
+      # setup-pdm falls back to an older cache via restore-key; its cached PyPI index
+      # pages predate releases in the new lock and fail the install with CandidateNotFound.
       - name: Install dependencies
-        run: pdm install --frozen-lockfile
+        run: |
+          pdm cache clear http
+          pdm install --frozen-lockfile
 
       - name: Ruff — format check
         run: pdm run ruff format --check .
@@ -76,7 +80,9 @@ jobs:
             pyproject.toml
 
       - name: Install dependencies
-        run: pdm install --frozen-lockfile
+        run: |
+          pdm cache clear http
+          pdm install --frozen-lockfile
 
       - name: Run MyPy
         run: pdm run mypy --strict .
@@ -107,7 +113,9 @@ jobs:
             pyproject.toml
 
       - name: Install dependencies
-        run: pdm install --frozen-lockfile
+        run: |
+          pdm cache clear http
+          pdm install --frozen-lockfile
 
       - name: Install WeasyPrint system dependencies
         run: |
@@ -156,7 +164,9 @@ jobs:
             pyproject.toml
 
       - name: Install dependencies
-        run: pdm install --frozen-lockfile
+        run: |
+          pdm cache clear http
+          pdm install --frozen-lockfile
 
       - name: Bandit — SAST scan
         id: bandit
