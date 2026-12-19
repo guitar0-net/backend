@@ -5,11 +5,15 @@
 """Views for the reports API v1."""
 
 import uuid
+from collections.abc import Generator
+from contextlib import contextmanager
 
+from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db.models import QuerySet
 from django.http import Http404
 from drf_spectacular.utils import OpenApiResponse, extend_schema
-from rest_framework import status
+from rest_framework import serializers, status
+from rest_framework.exceptions import APIException
 from rest_framework.generics import GenericAPIView, ListAPIView
 from rest_framework.permissions import AllowAny
 from rest_framework.request import Request
@@ -24,9 +28,23 @@ from apps.reports.constants import (
     REASONS_REQUIRING_MESSAGE,
     REPORT_CREATE_THROTTLE_SCOPE,
 )
-from apps.reports.models import Report
-from apps.reports.selectors import get_report_by_id, get_reports
-from apps.reports.services import ReportSubmission, process_report, submit_report
+from apps.reports.content_editors import ContentNotFoundError, StaleContentError
+from apps.reports.models import Report, ReportFix
+from apps.reports.selectors import (
+    get_report_by_id,
+    get_report_fix_by_id,
+    get_report_fixes,
+    get_reports,
+)
+from apps.reports.services import (
+    ContentChange,
+    FixAlreadyRevertedError,
+    ReportSubmission,
+    apply_report_fix,
+    process_report,
+    revert_report_fix,
+    submit_report,
+)
 from apps.reports.throttling import ReportDeviceRateThrottle
 from apps.shared.authentication import OptionalJWTAuthentication
 from apps.shared.permissions import StaffModelPermissions
@@ -34,6 +52,7 @@ from apps.shared.permissions import StaffModelPermissions
 from .serializers.report_create_request_serializer import (
     ReportCreateRequestSerializer,
 )
+from .serializers.report_fix_serializer import ReportFixSerializer
 from .serializers.report_reasons_serializer import (
     TargetReasonsPayload,
     TargetReasonsSerializer,
@@ -42,6 +61,8 @@ from .serializers.report_serializer import ReportSerializer
 from .serializers.staff_report_detail_serializer import StaffReportDetailSerializer
 from .serializers.staff_report_list_serializer import StaffReportListSerializer
 from .serializers.staff_report_request_serializers import (
+    ReportFixRequestSerializer,
+    ReportFixRevertSerializer,
     StaffReportFilterSerializer,
     StaffReportUpdateSerializer,
 )
@@ -158,6 +179,80 @@ class StaffReportDetailView(GenericAPIView[Report]):
         changes.is_valid(raise_exception=True)
         process_report(report, **changes.validated_data)
         return Response(self.get_serializer(report).data)
+
+
+@extend_schema(exclude=True)
+class ReportFixCreateView(GenericAPIView[ReportFix]):
+    """Change a content field because of a report.
+
+    The caller sends the value it based the change on; if the field holds
+    something else by now, nothing is written and the answer is 409.
+    """
+
+    authentication_classes = (ApiTokenAuthentication,)
+    permission_classes = (StaffModelPermissions,)
+    serializer_class = ReportFixSerializer
+
+    def get_queryset(self) -> QuerySet[ReportFix]:  # noqa: PLR6301
+        """Return all fixes; permissions are checked against their model."""
+        return get_report_fixes()
+
+    def post(self, request: Request, pk: uuid.UUID) -> Response:
+        """Apply the change and journal it."""
+        report = _get_report_or_404(pk)
+        change = ReportFixRequestSerializer(data=request.data)
+        change.is_valid(raise_exception=True)
+        assert isinstance(request.user, User)
+        with _fix_errors_as_responses():
+            fix = apply_report_fix(
+                report, ContentChange(**change.validated_data), author=request.user
+            )
+        return Response(self.get_serializer(fix).data, status=status.HTTP_201_CREATED)
+
+
+@extend_schema(exclude=True)
+class ReportFixRevertView(GenericAPIView[ReportFix]):
+    """Undo a fix, unless the field was changed after it."""
+
+    authentication_classes = (ApiTokenAuthentication,)
+    permission_classes = (StaffModelPermissions,)
+    serializer_class = ReportFixSerializer
+
+    def get_queryset(self) -> QuerySet[ReportFix]:  # noqa: PLR6301
+        """Return all fixes; permissions are checked against their model."""
+        return get_report_fixes()
+
+    def post(self, request: Request, pk: int) -> Response:
+        """Put the old value back and journal it as a new fix."""
+        fix = get_report_fix_by_id(pk)
+        if fix is None:
+            raise Http404
+        options = ReportFixRevertSerializer(data=request.data)
+        options.is_valid(raise_exception=True)
+        assert isinstance(request.user, User)
+        with _fix_errors_as_responses():
+            undo = revert_report_fix(
+                fix, author=request.user, comment=options.validated_data["comment"]
+            )
+        return Response(self.get_serializer(undo).data, status=status.HTTP_201_CREATED)
+
+
+class _Conflict(APIException):
+    status_code = status.HTTP_409_CONFLICT
+
+
+@contextmanager
+def _fix_errors_as_responses() -> Generator[None]:
+    try:
+        yield
+    except ContentNotFoundError as exc:
+        raise serializers.ValidationError({"target_id": "No such item."}) from exc
+    except StaleContentError as exc:
+        raise _Conflict("The field has changed since it was read.") from exc
+    except FixAlreadyRevertedError as exc:
+        raise _Conflict("The fix has already been reverted.") from exc
+    except DjangoValidationError as exc:
+        raise serializers.ValidationError(serializers.as_serializer_error(exc)) from exc
 
 
 def _get_report_or_404(report_id: uuid.UUID) -> Report:

@@ -29,7 +29,8 @@ from apps.reports.constants import (
     ReportTargetType,
 )
 from apps.reports.selectors import get_report_by_id
-from apps.reports.tests.factories import ReportFactory
+from apps.reports.tests.factories import ReportFactory, ReportFixFactory
+from apps.songs.models import Song
 from apps.songs.tests.factories import SongFactory
 
 
@@ -555,3 +556,130 @@ def test_public_schema_dont_mention_the_staff_api(api_client: APIClient) -> None
     response = api_client.get(reverse("schema"))
 
     assert "/staff/" not in response.content.decode()
+
+
+def _fix_payload(song: Song, **changes: str) -> dict[str, str]:
+    return {
+        "target_type": ReportTargetType.SONG,
+        "target_id": str(song.uuid),
+        "field": "chord_text",
+        "old_value": song.chord_text,
+        "new_value": f"{song.chord_text}\r\n[Em]Кінець ",
+        "comment": "Бракувало останнього рядка",
+    } | changes
+
+
+@pytest.mark.django_db
+def test_report_fix_create_saves_the_new_value_to_the_letter(
+    token_client: Callable[..., APIClient],
+) -> None:
+    song = SongFactory.create(chord_text="[Am]Початок")
+    payload = _fix_payload(song)
+
+    token_client("add_reportfix", "change_song").post(
+        reverse("staff-report-fix-create", args=[ReportFactory.create().pk]),
+        payload,
+        format="json",
+    )
+
+    song.refresh_from_db()
+    assert song.chord_text == payload["new_value"]
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize(
+    ("changes", "expected"),
+    [
+        ({}, status.HTTP_201_CREATED),
+        ({"old_value": "[Dm]Інший текст"}, status.HTTP_409_CONFLICT),
+        ({"new_value": "[Am Зламана дужка"}, status.HTTP_400_BAD_REQUEST),
+        ({"new_value": "[Am]Початок"}, status.HTTP_400_BAD_REQUEST),
+        ({"field": "text"}, status.HTTP_400_BAD_REQUEST),
+        ({"target_type": "course"}, status.HTTP_400_BAD_REQUEST),
+        ({"target_id": str(uuid.uuid4())}, status.HTTP_400_BAD_REQUEST),
+        ({"comment": ""}, status.HTTP_400_BAD_REQUEST),
+    ],
+)
+def test_report_fix_create_answers_with_the_outcome(
+    token_client: Callable[..., APIClient], changes: dict[str, str], expected: int
+) -> None:
+    song = SongFactory.create(chord_text="[Am]Початок")
+
+    response = token_client("add_reportfix", "change_song").post(
+        reverse("staff-report-fix-create", args=[ReportFactory.create().pk]),
+        _fix_payload(song, **changes),
+        format="json",
+    )
+
+    assert response.status_code == expected
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("codename", ["add_reportfix", "change_song"])
+def test_report_fix_create_needs_both_the_journal_and_the_content_permission(
+    token_client: Callable[..., APIClient], codename: str
+) -> None:
+    song = SongFactory.create(chord_text="[Am]Початок")
+
+    response = token_client(codename).post(
+        reverse("staff-report-fix-create", args=[ReportFactory.create().pk]),
+        _fix_payload(song),
+        format="json",
+    )
+
+    assert response.status_code == status.HTTP_403_FORBIDDEN
+
+
+@pytest.mark.django_db
+def test_report_fix_revert_puts_the_old_value_back(
+    token_client: Callable[..., APIClient],
+) -> None:
+    song = SongFactory.create(title="Ой на горі")
+    fix = ReportFixFactory.create(
+        target_id=str(song.uuid), old_value="Ой на горі два дубки", new_value=song.title
+    )
+
+    token_client("add_reportfix", "change_song").post(
+        reverse("staff-report-fix-revert", args=[fix.pk]), format="json"
+    )
+
+    song.refresh_from_db()
+    assert song.title == fix.old_value
+
+
+@pytest.mark.django_db
+def test_report_fix_revert_answers_conflict_when_the_fix_was_undone(
+    token_client: Callable[..., APIClient],
+) -> None:
+    fix = ReportFixFactory.create()
+    ReportFixFactory.create(reverts=fix)
+
+    response = token_client("add_reportfix", "change_song").post(
+        reverse("staff-report-fix-revert", args=[fix.pk]), format="json"
+    )
+
+    assert response.status_code == status.HTTP_409_CONFLICT
+
+
+@pytest.mark.django_db
+def test_report_fix_revert_answers_not_found_for_an_unknown_fix(
+    token_client: Callable[..., APIClient], fake: Faker
+) -> None:
+    response = token_client("add_reportfix").post(
+        reverse("staff-report-fix-revert", args=[fake.random_int()]), format="json"
+    )
+
+    assert response.status_code == status.HTTP_404_NOT_FOUND
+
+
+@pytest.mark.django_db
+def test_staff_report_detail_lists_the_fixes_made(
+    token_client: Callable[..., APIClient],
+) -> None:
+    fix = ReportFixFactory.create()
+
+    response = token_client("view_report").get(
+        reverse("staff-report-detail", args=[fix.report_id])
+    )
+
+    assert [item["id"] for item in response.json()["fixes"]] == [fix.pk]
