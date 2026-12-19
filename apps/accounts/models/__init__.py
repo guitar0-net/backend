@@ -4,5 +4,6 @@
 
 """Models for the Accounts Django app."""
 
+from .api_token import ApiToken
 from .social_account import SocialAccount
 from .user import User
