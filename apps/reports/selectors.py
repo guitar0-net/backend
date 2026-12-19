@@ -15,7 +15,7 @@ from apps.chords.models import Chord
 from apps.courses.models import Course
 from apps.lessons.models import Lesson
 from apps.reports.constants import ReportTargetType
-from apps.reports.models import Report
+from apps.reports.models import Report, ReportFix
 from apps.schemes.models import ImageScheme
 from apps.songs.models import Song
 
@@ -43,6 +43,21 @@ def get_reports(statuses: Collection[str]) -> QuerySet[Report]:
     """Get reports in any of the given statuses, or all if none are given."""
     reports = Report.objects.order_by("-created_at", "pk")
     return reports.filter(status__in=statuses) if statuses else reports
+
+
+def get_report_fixes() -> QuerySet[ReportFix]:
+    """Get all journaled fixes, newest first."""
+    return ReportFix.objects.all()
+
+
+def get_report_fix_by_id(fix_id: int) -> ReportFix | None:
+    """Get a journaled fix by its id, or None if there is none."""
+    return ReportFix.objects.filter(pk=fix_id).select_related("report").first()
+
+
+def is_fix_reverted(fix: ReportFix) -> bool:
+    """Tell whether a later fix has already undone this one."""
+    return ReportFix.objects.filter(reverts=fix).exists()
 
 
 def get_report_target(target_type: str, target_id: str) -> ReportTarget | None:
