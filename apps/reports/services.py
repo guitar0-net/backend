@@ -136,11 +136,14 @@ def process_report(
     report: Report, *, status: str | None = None, staff_note: str | None = None
 ) -> None:
     """Record staff progress on a report; omitted values stay as they are."""
+    update_fields = ["updated_at"]
     if status is not None:
         report.status = status
+        update_fields.append("status")
     if staff_note is not None:
         report.staff_note = staff_note
-    report.save(update_fields=["status", "staff_note", "updated_at"])
+        update_fields.append("staff_note")
+    report.save(update_fields=update_fields)
 
 
 def apply_report_fix(
