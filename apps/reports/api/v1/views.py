@@ -4,23 +4,32 @@
 
 """Views for the reports API v1."""
 
+import uuid
+
+from django.db.models import QuerySet
+from django.http import Http404
 from drf_spectacular.utils import OpenApiResponse, extend_schema
 from rest_framework import status
+from rest_framework.generics import GenericAPIView, ListAPIView
 from rest_framework.permissions import AllowAny
 from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.throttling import ScopedRateThrottle
 from rest_framework.views import APIView
 
+from apps.accounts.authentication import ApiTokenAuthentication
 from apps.accounts.models.user import User
 from apps.reports.constants import (
     REASONS_BY_TARGET_TYPE,
     REASONS_REQUIRING_MESSAGE,
     REPORT_CREATE_THROTTLE_SCOPE,
 )
-from apps.reports.services import ReportSubmission, submit_report
+from apps.reports.models import Report
+from apps.reports.selectors import get_report_by_id, get_reports
+from apps.reports.services import ReportSubmission, process_report, submit_report
 from apps.reports.throttling import ReportDeviceRateThrottle
 from apps.shared.authentication import OptionalJWTAuthentication
+from apps.shared.permissions import StaffModelPermissions
 
 from .serializers.report_create_request_serializer import (
     ReportCreateRequestSerializer,
@@ -30,6 +39,12 @@ from .serializers.report_reasons_serializer import (
     TargetReasonsSerializer,
 )
 from .serializers.report_serializer import ReportSerializer
+from .serializers.staff_report_detail_serializer import StaffReportDetailSerializer
+from .serializers.staff_report_list_serializer import StaffReportListSerializer
+from .serializers.staff_report_request_serializers import (
+    StaffReportFilterSerializer,
+    StaffReportUpdateSerializer,
+)
 
 
 @extend_schema(
@@ -103,3 +118,50 @@ class ReportReasonsView(APIView):
             for target_type, reasons in REASONS_BY_TARGET_TYPE.items()
         ]
         return Response([TargetReasonsSerializer(item).data for item in payload])
+
+
+@extend_schema(exclude=True)
+class StaffReportListView(ListAPIView[Report]):
+    """List reports for staff tools, optionally by `?status=` (repeatable)."""
+
+    authentication_classes = (ApiTokenAuthentication,)
+    permission_classes = (StaffModelPermissions,)
+    serializer_class = StaffReportListSerializer
+
+    def get_queryset(self) -> QuerySet[Report]:
+        """Return the reports in the requested statuses."""
+        query = StaffReportFilterSerializer(data=self.request.query_params)
+        query.is_valid(raise_exception=True)
+        return get_reports(query.validated_data["status"])
+
+
+@extend_schema(exclude=True)
+class StaffReportDetailView(GenericAPIView[Report]):
+    """Show one report with the reported item, or move it through its statuses."""
+
+    authentication_classes = (ApiTokenAuthentication,)
+    permission_classes = (StaffModelPermissions,)
+    serializer_class = StaffReportDetailSerializer
+
+    def get_queryset(self) -> QuerySet[Report]:  # noqa: PLR6301
+        """Return all reports; permissions are checked against their model."""
+        return get_reports(())
+
+    def get(self, request: Request, pk: uuid.UUID) -> Response:
+        """Return the report."""
+        return Response(self.get_serializer(_get_report_or_404(pk)).data)
+
+    def patch(self, request: Request, pk: uuid.UUID) -> Response:
+        """Change the status, the staff note, or both."""
+        report = _get_report_or_404(pk)
+        changes = StaffReportUpdateSerializer(data=request.data)
+        changes.is_valid(raise_exception=True)
+        process_report(report, **changes.validated_data)
+        return Response(self.get_serializer(report).data)
+
+
+def _get_report_or_404(report_id: uuid.UUID) -> Report:
+    report = get_report_by_id(report_id)
+    if report is None:
+        raise Http404
+    return report

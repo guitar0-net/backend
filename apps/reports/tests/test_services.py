@@ -19,6 +19,7 @@ from apps.reports.models import Report
 from apps.reports.selectors import get_report_by_id
 from apps.reports.services import (
     ReportSubmission,
+    process_report,
     set_reports_status,
     submit_report,
 )
@@ -213,3 +214,26 @@ def test_set_reports_status_reports_how_many_reports_changed() -> None:
     )
 
     assert updated == len(reports)
+
+
+@pytest.mark.django_db
+def test_process_report_keeps_the_status_when_only_the_note_changes(
+    fake: Faker,
+) -> None:
+    report = ReportFactory.create(status=ReportStatus.IN_PROGRESS)
+
+    process_report(report, staff_note=fake.sentence())
+
+    report.refresh_from_db()
+    assert report.status == ReportStatus.IN_PROGRESS
+
+
+@pytest.mark.django_db
+def test_process_report_saves_the_note(fake: Faker) -> None:
+    note = fake.sentence()
+    report = ReportFactory.create()
+
+    process_report(report, staff_note=note)
+
+    report.refresh_from_db()
+    assert report.staff_note == note

@@ -4,7 +4,11 @@
 
 """Custom permissions."""
 
-from rest_framework.permissions import SAFE_METHODS, BasePermission
+from rest_framework.permissions import (
+    SAFE_METHODS,
+    BasePermission,
+    DjangoModelPermissions,
+)
 from rest_framework.request import Request
 from rest_framework.views import APIView
 
@@ -25,3 +29,26 @@ class IsStaffOrReadOnly(BasePermission):
         if request.method in SAFE_METHODS:
             return True
         return bool(request.user and request.user.is_staff)
+
+
+class StaffModelPermissions(DjangoModelPermissions):
+    """Let staff in according to their Django permissions on the view's model.
+
+    Unlike the parent class, reading requires the `view` permission: the
+    parent lets any authenticated user read.
+    """
+
+    perms_map = {  # noqa: RUF012
+        **DjangoModelPermissions.perms_map,
+        "GET": ["%(app_label)s.view_%(model_name)s"],
+        "HEAD": ["%(app_label)s.view_%(model_name)s"],
+        "OPTIONS": ["%(app_label)s.view_%(model_name)s"],
+    }
+
+    def has_permission(self, request: Request, view: APIView) -> bool:
+        """Require a staff account on top of the model permission."""
+        return bool(
+            request.user
+            and request.user.is_staff
+            and super().has_permission(request, view)
+        )
