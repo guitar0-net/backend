@@ -4,11 +4,18 @@
 
 """Admin interface for users' accounts."""
 
-from django.contrib import admin
+from django import forms
+from django.contrib import admin, messages
 from django.contrib.auth.admin import UserAdmin as DjangoUserAdmin
+from django.db.models import ForeignKey
+from django.forms import ModelChoiceField
+from django.http import HttpRequest
 
+from apps.accounts.models.api_token import ApiToken
 from apps.accounts.models.social_account import SocialAccount
 from apps.accounts.models.user import User
+from apps.accounts.selectors import get_staff_users
+from apps.accounts.services import issue_api_token
 
 
 @admin.register(User)
@@ -49,7 +56,14 @@ class UserAdmin(DjangoUserAdmin):  # type: ignore[type-arg]
             None,
             {
                 "classes": ("wide",),
-                "fields": ("email", "password1", "password2", "is_active", "is_staff"),
+                "fields": (
+                    "email",
+                    "usable_password",
+                    "password1",
+                    "password2",
+                    "is_active",
+                    "is_staff",
+                ),
             },
         ),
     )
@@ -62,3 +76,48 @@ class SocialAccountAdmin(admin.ModelAdmin):  # type: ignore[type-arg]
     list_display = ("id", "user", "provider", "provider_uid", "created_at")
     list_filter = ("provider",)
     search_fields = ("provider_uid", "user__email")
+
+
+@admin.register(ApiToken)
+class ApiTokenAdmin(admin.ModelAdmin):  # type: ignore[type-arg]
+    """Issue and revoke API tokens.
+
+    A token is never edited: it is issued here, shown once, and revoked by
+    deleting it.
+    """
+
+    list_display = ("name", "user", "created_at", "expires_at", "last_used_at")
+    fields = ("user", "name", "created_at", "expires_at", "last_used_at")
+    readonly_fields = ("created_at", "expires_at", "last_used_at")
+
+    def has_change_permission(  # noqa: PLR6301
+        self, request: HttpRequest, obj: ApiToken | None = None
+    ) -> bool:
+        """Disallow editing; a token is replaced, not changed."""
+        return False
+
+    def formfield_for_foreignkey(
+        self,
+        db_field: ForeignKey[User, User],
+        request: HttpRequest,
+        **kwargs: object,
+    ) -> ModelChoiceField[User] | None:
+        """Offer staff only: the staff API refuses everyone else."""
+        if db_field.name == "user":
+            kwargs["queryset"] = get_staff_users()
+        return super().formfield_for_foreignkey(db_field, request, **kwargs)
+
+    def save_model(
+        self,
+        request: HttpRequest,
+        obj: ApiToken,
+        form: forms.ModelForm[ApiToken],
+        change: bool,
+    ) -> None:
+        """Issue the token and show it to the admin this one time."""
+        raw_token = issue_api_token(obj)
+        self.message_user(
+            request,
+            f"Скопируйте токен сейчас, больше он не появится: {raw_token}",
+            level=messages.WARNING,
+        )

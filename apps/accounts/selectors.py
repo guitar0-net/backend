@@ -5,8 +5,10 @@
 """Selectors for the accounts app."""
 
 from django.db.models import QuerySet
+from django.utils import timezone
 from rest_framework_simplejwt.token_blacklist.models import OutstandingToken
 
+from apps.accounts.models.api_token import ApiToken
 from apps.accounts.models.social_account import SocialAccount
 from apps.accounts.models.user import User
 
@@ -21,6 +23,29 @@ def get_user_by_email(email: str) -> User | None:
         User | None: The matching user, or None if no user has this email.
     """
     return User.objects.filter(email__iexact=email).first()
+
+
+def get_staff_users() -> QuerySet[User]:
+    """Get the users who may hold an API token."""
+    return User.objects.filter(is_staff=True).order_by("email")
+
+
+def get_usable_api_token(token_hash: str) -> ApiToken | None:
+    """Get an unexpired API token of an active user by the token's hash.
+
+    Returns:
+        ApiToken | None: The token with its user, or None if there is none.
+    """
+    return (
+        ApiToken.objects
+        .filter(
+            token_hash=token_hash,
+            expires_at__gt=timezone.now(),
+            user__is_active=True,
+        )
+        .select_related("user")
+        .first()
+    )
 
 
 def get_social_account(provider: str, provider_uid: str) -> SocialAccount | None:

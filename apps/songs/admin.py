@@ -12,9 +12,14 @@ from django.db.models import QuerySet
 from django.http import HttpRequest
 from markdownx.admin import MarkdownxModelAdmin  # type: ignore[import-untyped]
 
-from apps.songs.chord_text import find_chord_text_errors, find_unknown_chords
+from apps.songs.chord_text import find_unknown_chords
 from apps.songs.models import Song
-from apps.songs.services import delete_song, delete_songs, save_song
+from apps.songs.services import (
+    delete_song,
+    delete_songs,
+    save_song,
+    validate_song_texts,
+)
 
 if TYPE_CHECKING:
     _SongModelForm = forms.ModelForm[Song]
@@ -32,24 +37,13 @@ class SongAdminForm(_SongModelForm):
         model = Song
         fields = "__all__"
 
-    def clean_chord_text(self) -> str:
-        """Reject chord brackets that clients cannot cut out of the text."""
-        chord_text: str = self.cleaned_data["chord_text"]
-        errors = find_chord_text_errors(chord_text)
-        if errors:
-            raise forms.ValidationError(errors)
-        return chord_text
-
     def clean(self) -> dict[str, object] | None:
-        """Require the song to have at least one of the two texts."""
+        """Show violations of the song text rules as form errors."""
         cleaned_data = super().clean()
-        if "chord_text" in self.errors:
-            return cleaned_data
-        if cleaned_data is not None and not (
-            cleaned_data.get("text") or cleaned_data.get("chord_text")
-        ):
-            raise forms.ValidationError(
-                "Заполните «Текст с аккордами» (или устаревший «Текст песни»)."
+        if "chord_text" not in self.errors:
+            validate_song_texts(
+                text=self.cleaned_data.get("text", ""),
+                chord_text=self.cleaned_data["chord_text"],
             )
         return cleaned_data
 

@@ -9,6 +9,7 @@ import uuid
 from datetime import UTC, datetime
 
 import pytest
+from django.core.exceptions import ValidationError
 
 from apps.chords.tests.factories import ChordFactory
 from apps.lessons.models import Lesson
@@ -59,6 +60,32 @@ def test_save_song_does_not_affect_unrelated_lessons() -> None:
 
     unrelated.refresh_from_db()
     assert unrelated.updated_at == old_ts
+
+
+@pytest.mark.django_db
+def test_save_song_rejects_malformed_chord_text() -> None:
+    song = SongFactory.create()
+    song.chord_text = "Ой у [Am лузі червона калина"
+
+    with pytest.raises(ValidationError):
+        save_song(song)
+
+
+@pytest.mark.django_db
+def test_save_song_rejects_song_without_any_text() -> None:
+    song = SongFactory.build(title="Тиша", text="", chord_text="")
+
+    with pytest.raises(ValidationError):
+        save_song(song)
+
+
+@pytest.mark.django_db
+def test_save_song_rejects_blank_title() -> None:
+    song = SongFactory.create()
+    song.title = ""
+
+    with pytest.raises(ValidationError):
+        save_song(song)
 
 
 @pytest.mark.django_db

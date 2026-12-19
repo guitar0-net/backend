@@ -18,7 +18,8 @@ from faker import Faker
 from apps.reports.admin import ReportAdmin
 from apps.reports.constants import ClientPlatform, ReportStatus, ReportTargetType
 from apps.reports.models import Report
-from apps.reports.tests.factories import ReportFactory
+from apps.reports.tests.factories import ReportFactory, ReportFixFactory
+from apps.songs.tests.factories import SongFactory
 
 
 def test_report_admin_forbids_adding_reports_by_hand() -> None:
@@ -58,7 +59,12 @@ def test_report_admin_lets_staff_change_the_status_from_the_form(
 
     admin_client.post(
         reverse("admin:reports_report_change", args=[report.pk]),
-        {"status": ReportStatus.RESOLVED, "staff_note": "Исправил аккорды"},
+        {
+            "status": ReportStatus.RESOLVED,
+            "staff_note": "Исправил аккорды",
+            "fixes-TOTAL_FORMS": "0",
+            "fixes-INITIAL_FORMS": "0",
+        },
     )
 
     report.refresh_from_db()
@@ -229,3 +235,73 @@ def test_report_admin_lays_the_request_page_out_in_two_columns(
     assert "admin/reports/report/change_form.html" in [
         template.name for template in response.templates
     ]
+
+
+@pytest.mark.django_db
+def test_report_fix_admin_action_puts_the_old_value_back(
+    admin_client: Client,
+) -> None:
+    song = SongFactory.create(title="Червона рута")
+    fix = ReportFixFactory.create(
+        target_type=ReportTargetType.SONG,
+        target_id=str(song.uuid),
+        field="title",
+        old_value="Червона рутта",
+        new_value=song.title,
+    )
+
+    admin_client.post(
+        reverse("admin:reports_reportfix_changelist"),
+        {"action": "revert_fixes", "_selected_action": [str(fix.pk)]},
+    )
+
+    song.refresh_from_db()
+    assert song.title == fix.old_value
+
+
+@pytest.mark.django_db
+def test_report_fix_admin_action_keeps_a_value_changed_after_the_fix(
+    admin_client: Client,
+) -> None:
+    song = SongFactory.create(title="Два кольори (дует)")
+    fix = ReportFixFactory.create(
+        target_type=ReportTargetType.SONG,
+        target_id=str(song.uuid),
+        field="title",
+        new_value="Два кольори",
+    )
+
+    admin_client.post(
+        reverse("admin:reports_reportfix_changelist"),
+        {"action": "revert_fixes", "_selected_action": [str(fix.pk)]},
+    )
+
+    song.refresh_from_db()
+    assert song.title == "Два кольори (дует)"
+
+
+@pytest.mark.django_db
+def test_report_admin_shows_the_fixes_made_for_the_report(
+    admin_client: Client,
+) -> None:
+    fix = ReportFixFactory.create(comment="Звірив із двома джерелами")
+
+    response = admin_client.get(
+        reverse("admin:reports_report_change", args=[fix.report_id])
+    )
+
+    assert fix.comment in response.content.decode()
+
+
+@pytest.mark.django_db
+def test_report_admin_keeps_the_journal_when_a_report_is_deleted(
+    admin_client: Client,
+) -> None:
+    fix = ReportFixFactory.create()
+
+    admin_client.post(
+        reverse("admin:reports_report_delete", args=[fix.report_id]), {"post": "yes"}
+    )
+
+    fix.refresh_from_db()
+    assert fix.report is None

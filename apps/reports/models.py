@@ -11,6 +11,7 @@ from django.conf import settings
 from django.db import models
 
 from apps.reports.constants import (
+    CONTENT_VERSIONED_TARGET_TYPES,
     ClientPlatform,
     ReportReason,
     ReportStatus,
@@ -116,3 +117,77 @@ class Report(models.Model):
 
     def __str__(self) -> str:
         return f"{self.get_target_type_display()}: {self.get_reason_display()}"
+
+    @property
+    def client_content_outdated(self) -> bool | None:
+        """Whether the item was edited after the client last synced.
+
+        Such a report may already be fixed. None when it cannot be told: the
+        client sent no version, or the target type does not move the sync
+        version.
+        """
+        if (
+            self.target_type not in CONTENT_VERSIONED_TARGET_TYPES
+            or self.content_version is None
+            or self.target_updated_at is None
+        ):
+            return None
+        return self.content_version < self.target_updated_at
+
+
+class ReportFix(models.Model):
+    """One content change made because of a report, with the value it replaced.
+
+    The journal is what makes a fix reversible: content models keep no
+    history. The changed item is stored separately from the report's target,
+    since a report about a lesson may lead to a typo in its song. Undoing a
+    fix adds another row whose `reverts` points at it, so rows are never
+    edited or removed. The report may be erased at a user's request; the
+    journal outlives it.
+    """
+
+    report = models.ForeignKey(
+        Report,
+        verbose_name="Обращение",
+        null=True,
+        on_delete=models.SET_NULL,
+        related_name="fixes",
+    )
+    target_type = models.CharField(
+        "Тип объекта", max_length=20, choices=ReportTargetType.choices
+    )
+    target_id = models.CharField("ID объекта", max_length=64)
+    target_title = models.CharField("Название объекта", max_length=255)
+    field = models.CharField("Поле", max_length=64)
+    old_value = models.TextField("Было", blank=True)
+    new_value = models.TextField("Стало", blank=True)
+    comment = models.TextField(
+        "Комментарий",
+        blank=True,
+        default="",
+        help_text="Почему новое значение верное",
+    )
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        verbose_name="Кто исправил",
+        null=True,
+        on_delete=models.SET_NULL,
+        related_name="report_fixes",
+    )
+    created_at = models.DateTimeField("Исправлено", auto_now_add=True)
+    reverts = models.OneToOneField(
+        "self",
+        verbose_name="Отменяет исправление",
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="reverted_by",
+    )
+
+    class Meta:
+        verbose_name = "Исправление по обращению"
+        verbose_name_plural = "Исправления по обращениям"
+        ordering: ClassVar[list[str]] = ["-created_at", "-pk"]
+
+    def __str__(self) -> str:
+        return f"{self.target_title}: {self.field}"

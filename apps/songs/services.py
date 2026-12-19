@@ -9,6 +9,7 @@ import uuid
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 
+from django.core.exceptions import ValidationError
 from django.db import transaction
 from django.db.models import QuerySet
 from django.utils import timezone
@@ -40,16 +41,37 @@ class ChordTextImportReport:
     unknown_chords: dict[uuid.UUID, set[str]] = field(default_factory=dict)
 
 
+def validate_song_texts(*, text: str, chord_text: str) -> None:
+    """Check the rules a song's texts must satisfy together.
+
+    Raises:
+        ValidationError: If `chord_text` has chord brackets that clients cannot
+            cut out of the lyrics, or if the song has no text at all.
+    """
+    if errors := find_chord_text_errors(chord_text):
+        raise ValidationError({"chord_text": errors})
+    if not (text or chord_text):
+        raise ValidationError(
+            "Заполните «Текст с аккордами» (или устаревший «Текст песни»)."
+        )
+
+
 @transaction.atomic
 def save_song(song: Song) -> None:
-    """Persist a Song instance and propagate the change to related lessons.
+    """Validate and persist a Song, propagating the change to related lessons.
 
     All Song mutations must go through this function — calling song.save()
-    directly bypasses the propagation and leaves Lesson.updated_at stale.
+    directly bypasses the validation and the propagation, leaving
+    Lesson.updated_at stale.
 
     Propagation updates `updated_at` on every Lesson that uses this song so
     that the sync endpoint reflects content changes originating in a song.
+
+    Raises:
+        ValidationError: If a field or the song's texts are invalid.
     """
+    song.clean_fields()
+    validate_song_texts(text=song.text, chord_text=song.chord_text)
     song.save()
     touch_lessons_for_songs([song.pk])
 

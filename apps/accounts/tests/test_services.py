@@ -5,6 +5,7 @@
 """Tests for accounts services."""
 
 import contextlib
+from datetime import UTC, datetime
 
 import pytest
 from django.core.exceptions import ImproperlyConfigured
@@ -21,8 +22,11 @@ from apps.accounts.services import (
     StaffAccountNotAllowedError,
     authenticate_via_google,
     delete_account,
+    issue_api_token,
+    use_api_token,
     verify_google_id_token,
 )
+from apps.accounts.tests.factories.api_token import ApiTokenFactory
 from apps.accounts.tests.factories.social_account import SocialAccountFactory
 from apps.accounts.tests.factories.user import UserFactory
 from apps.donations.models import Purchase
@@ -336,3 +340,54 @@ def test_delete_account_keeps_the_users_purchases_without_an_owner() -> None:
     delete_account(user)
 
     assert Purchase.objects.get(pk=purchase.pk).user is None
+
+
+@pytest.mark.django_db
+def test_issue_api_token_dont_store_the_raw_token(staff_user: User) -> None:
+    token = ApiTokenFactory.build(user=staff_user, name="Ключ от чердака")
+
+    raw_token = issue_api_token(token)
+
+    assert raw_token not in {str(value) for value in vars(token).values()}
+
+
+@pytest.mark.django_db
+def test_use_api_token_finds_the_issued_token(staff_user: User) -> None:
+    token = ApiTokenFactory.build(user=staff_user, name="Ключ от подвала")
+
+    raw_token = issue_api_token(token)
+
+    assert use_api_token(raw_token) == token
+
+
+@pytest.mark.django_db
+def test_use_api_token_records_the_time_of_use(staff_user: User) -> None:
+    token = ApiTokenFactory.build(user=staff_user, name="Ключ от гаража")
+
+    use_api_token(issue_api_token(token))
+
+    token.refresh_from_db()
+    assert token.last_used_at is not None
+
+
+@pytest.mark.django_db
+def test_use_api_token_refuses_an_expired_token(staff_user: User) -> None:
+    token = ApiTokenFactory.build(user=staff_user, name="Просроченный ключ")
+    raw_token = issue_api_token(token)
+    token.expires_at = datetime(2026, 1, 9, tzinfo=UTC)
+    token.save()
+
+    assert use_api_token(raw_token) is None
+
+
+@pytest.mark.django_db
+def test_use_api_token_refuses_a_token_of_a_deactivated_user(
+    staff_user: User,
+) -> None:
+    raw_token = issue_api_token(
+        ApiTokenFactory.build(user=staff_user, name="Ключ уволенного")
+    )
+    staff_user.is_active = False
+    staff_user.save()
+
+    assert use_api_token(raw_token) is None

@@ -48,3 +48,11 @@ def get_lesson_by_uuid(uuid: str) -> Lesson | None:
         )
         .first()
     )
+
+
+def get_lesson_for_update(uuid: uuid_module.UUID) -> Lesson | None:
+    """Return a Lesson by UUID, published or not, locking its row.
+
+    Must be called inside a transaction.
+    """
+    return Lesson.objects.select_for_update().filter(uuid=uuid).first()

@@ -12,6 +12,19 @@ from django.utils import timezone
 from apps.lessons.models import Lesson
 
 
+def save_lesson(lesson: Lesson) -> None:
+    """Validate and persist a Lesson.
+
+    All Lesson mutations must go through this function — calling lesson.save()
+    directly bypasses the validation.
+
+    Raises:
+        ValidationError: If a field is invalid.
+    """
+    lesson.clean_fields()
+    lesson.save()
+
+
 def touch_lessons_for_songs(song_ids: Iterable[int]) -> int:
     """Bump `updated_at` on every lesson that contains one of the given songs."""
     return _touch(Lesson.objects.filter(songs__in=list(song_ids)))

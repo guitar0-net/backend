@@ -4,7 +4,7 @@
 
 """Factories for generating test reports instances."""
 
-from factory import Faker  # type: ignore[attr-defined]
+from factory import Faker, SubFactory  # type: ignore[attr-defined]
 from factory.django import DjangoModelFactory
 
 from apps.reports.constants import (
@@ -13,7 +13,7 @@ from apps.reports.constants import (
     ReportStatus,
     ReportTargetType,
 )
-from apps.reports.models import Report
+from apps.reports.models import Report, ReportFix
 
 
 class ReportFactory(DjangoModelFactory[Report]):
@@ -30,3 +30,18 @@ class ReportFactory(DjangoModelFactory[Report]):
 
     class Meta:
         model = Report
+
+
+class ReportFixFactory(DjangoModelFactory[ReportFix]):
+    """Factory for creating journaled fixes of a song title."""
+
+    report = SubFactory(ReportFactory)
+    target_type = ReportTargetType.SONG
+    target_id = Faker("uuid4")
+    target_title = Faker("sentence", locale="ru_RU", nb_words=3)
+    field = "title"
+    old_value = Faker("sentence", locale="ru_RU", nb_words=3)
+    new_value = Faker("sentence", locale="ru_RU", nb_words=3)
+
+    class Meta:
+        model = ReportFix
