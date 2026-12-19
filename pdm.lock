@@ -5,7 +5,7 @@
 groups = ["default", "dev", "test"]
 strategy = ["inherit_metadata"]
 lock_version = "4.6.0"
-content_hash = "sha256:d642cc9665738b586086fa82742aa8e366e997b5dd8f5841c5a2c571714bac50"
+content_hash = "sha256:778656d687f7f84dfd5c75d4ac60e818f403f388c5b404bc8764f76424f12cf0"
 
 [[metadata.targets]]
 requires_python = ">=3.15"
@@ -1436,13 +1436,13 @@ files = [
 
 [[package]]
 name = "pip"
-version = "26.3"
+version = "26.3.1"
 requires_python = ">=3.10"
 summary = "The PyPA recommended tool for installing Python packages."
 groups = ["dev"]
 files = [
-    {file = "pip-26.3-py3-none-any.whl", hash = "sha256:f3b60b20ffaadd4415ed7957212a38ac63fa4c5fa375bd0f4a797777940fad13"},
-    {file = "pip-26.3.tar.gz", hash = "sha256:6c36ae7da8695be67e3cd9f7d87919667ced53f57ce2ede75d89b5912ed2bc4c"},
+    {file = "pip-26.3.1-py3-none-any.whl", hash = "sha256:5a08f47025d7d2502ca1434017098ba9ad26ab253cbfde8065aa4accc0d22afb"},
+    {file = "pip-26.3.1.tar.gz", hash = "sha256:ee241985dd691cdaad474d27452e5014a546fb24b174c8b6419f8b77792c6a79"},
 ]
 
 [[package]]
