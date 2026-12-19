@@ -14,7 +14,7 @@ from django.utils.html import format_html
 from django.utils.safestring import SafeString
 from django.utils.text import Truncator
 
-from apps.reports.constants import CONTENT_VERSIONED_TARGET_TYPES, ReportStatus
+from apps.reports.constants import ReportStatus
 from apps.reports.models import Report
 from apps.reports.services import set_reports_status
 
@@ -121,20 +121,13 @@ class ReportAdmin(admin.ModelAdmin):  # type: ignore[type-arg]
 
     @admin.display(description="У клиента старая версия")
     def client_content_outdated(self, report: Report) -> str:  # noqa: PLR6301
-        """Tell whether the item was edited after the client last synced.
+        """Spell the answer out rather than show the admin's icons.
 
-        Such a report may already be fixed and can be closed. It cannot be
-        told when the client sent no version or the target type does not move
-        the sync version. Spelled out rather than shown as the admin's icons:
-        a red cross reads as a fault, though "no" is the normal case here.
+        A red cross reads as a fault, though "no" is the normal case here.
         """
-        if (
-            report.target_type not in CONTENT_VERSIONED_TARGET_TYPES
-            or report.content_version is None
-            or report.target_updated_at is None
-        ):
+        if report.client_content_outdated is None:
             return "Неизвестно"
-        return "Да" if report.content_version < report.target_updated_at else "Нет"
+        return "Да" if report.client_content_outdated else "Нет"
 
     def has_add_permission(self, request: HttpRequest) -> bool:  # noqa: PLR6301
         """Disallow creating reports by hand; they come from users only."""
