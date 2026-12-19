@@ -27,22 +27,24 @@ from apps.schemes.models import ImageScheme
 from apps.songs.api.v1.serializers.song_detail_serializer import SongDetailSerializer
 from apps.songs.models import Song
 
+from .report_fix_serializer import ReportFixSerializer
 from .staff_report_list_serializer import StaffReportListSerializer
 
 
 class StaffReportDetailSerializer(StaffReportListSerializer):
-    """A report with the reported item as it is now.
+    """A report with the reported item as it is now and the fixes made.
 
     The item has the same shape as in its public detail endpoint, but is read
     past the response cache and includes unpublished content.
     """
 
     target = serializers.SerializerMethodField()
+    fixes = ReportFixSerializer(many=True, read_only=True)
 
     class Meta(StaffReportListSerializer.Meta):
         """Metadata for StaffReportDetailSerializer."""
 
-        fields = (*StaffReportListSerializer.Meta.fields, "target")
+        fields = (*StaffReportListSerializer.Meta.fields, "target", "fixes")
 
     def get_target(self, report: Report) -> dict[str, object] | None:
         """Return the current item, or None if there is none."""

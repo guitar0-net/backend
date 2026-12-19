@@ -8,6 +8,8 @@ from django.urls import path
 
 from .views import (
     ReportCreateView,
+    ReportFixCreateView,
+    ReportFixRevertView,
     ReportReasonsView,
     StaffReportDetailView,
     StaffReportListView,
@@ -21,5 +23,15 @@ urlpatterns = [
         "staff/reports/<uuid:pk>/",
         StaffReportDetailView.as_view(),
         name="staff-report-detail",
+    ),
+    path(
+        "staff/reports/<uuid:pk>/fixes/",
+        ReportFixCreateView.as_view(),
+        name="staff-report-fix-create",
+    ),
+    path(
+        "staff/report-fixes/<int:pk>/revert/",
+        ReportFixRevertView.as_view(),
+        name="staff-report-fix-revert",
     ),
 ]
