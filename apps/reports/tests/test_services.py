@@ -240,6 +240,19 @@ def test_process_report_keeps_the_status_when_only_the_note_changes(
 
 
 @pytest.mark.django_db
+def test_process_report_keeps_a_status_set_after_the_report_was_read(
+    fake: Faker,
+) -> None:
+    report = ReportFactory.create(status=ReportStatus.NEW)
+    set_reports_status(Report.objects.filter(pk=report.pk), ReportStatus.RESOLVED)
+
+    process_report(report, staff_note=fake.sentence())
+
+    report.refresh_from_db()
+    assert report.status == ReportStatus.RESOLVED
+
+
+@pytest.mark.django_db
 def test_process_report_saves_the_note(fake: Faker) -> None:
     note = fake.sentence()
     report = ReportFactory.create()
