@@ -8,12 +8,14 @@ import pytest
 from django.contrib import admin
 from django.core.exceptions import PermissionDenied
 from django.http import HttpResponse
-from django.test import RequestFactory
+from django.test import Client, RequestFactory
 from django.urls import reverse
+from faker import Faker
 
 from apps.accounts.admin import SocialAccountAdmin, UserAdmin
 from apps.accounts.models.social_account import SocialAccount
 from apps.accounts.models.user import User
+from apps.accounts.selectors import get_user_by_email
 
 
 @pytest.fixture
@@ -62,7 +64,14 @@ def test_add_fieldsets_configuration(user_admin: UserAdmin) -> None:
             None,
             {
                 "classes": ("wide",),
-                "fields": ("email", "password1", "password2", "is_active", "is_staff"),
+                "fields": (
+                    "email",
+                    "usable_password",
+                    "password1",
+                    "password2",
+                    "is_active",
+                    "is_staff",
+                ),
             },
         ),
     )
@@ -99,3 +108,16 @@ def test_admin_list_view_access_superuser(
 @pytest.mark.django_db
 def test_social_account_model_registration(admin_site: admin.AdminSite) -> None:
     assert isinstance(admin_site._registry[SocialAccount], SocialAccountAdmin)
+
+
+@pytest.mark.django_db
+def test_user_admin_creates_a_user_without_a_password(admin_client: Client) -> None:
+    email = Faker().email()
+
+    admin_client.post(
+        reverse("admin:accounts_user_add"),
+        {"email": email, "usable_password": "false", "is_active": "on"},
+    )
+
+    user = get_user_by_email(email)
+    assert user is not None and not user.has_usable_password()
