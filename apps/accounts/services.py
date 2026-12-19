@@ -4,11 +4,14 @@
 
 """Services for the accounts app."""
 
+import hashlib
+import secrets
 from typing import Any
 
 from django.conf import settings
 from django.core.exceptions import ImproperlyConfigured
 from django.db import IntegrityError, transaction
+from django.utils import timezone
 from google.auth import exceptions as google_auth_exceptions
 from google.auth.transport import requests as google_requests
 from google.oauth2 import id_token as google_id_token
@@ -16,11 +19,14 @@ from rest_framework_simplejwt.exceptions import InvalidToken, TokenError
 from rest_framework_simplejwt.token_blacklist.models import BlacklistedToken
 from rest_framework_simplejwt.tokens import RefreshToken
 
+from apps.accounts.constants import API_TOKEN_LIFETIME
+from apps.accounts.models.api_token import ApiToken
 from apps.accounts.models.social_account import SocialAccount
 from apps.accounts.models.user import User
 from apps.accounts.selectors import (
     get_active_refresh_tokens,
     get_social_account,
+    get_usable_api_token,
     get_user_by_email,
 )
 
@@ -149,6 +155,41 @@ def blacklist_refresh_token(token: str) -> None:
         RefreshToken(token).blacklist()  # type: ignore[arg-type]
     except TokenError as exc:
         raise InvalidToken from exc
+
+
+def issue_api_token(token: ApiToken) -> str:
+    """Generate the secret of a new API token and save the token.
+
+    Args:
+        token: An unsaved token with its user and name set.
+
+    Returns:
+        str: The raw token. It cannot be recovered later.
+    """
+    raw_token = secrets.token_urlsafe(32)
+    token.token_hash = _hash_api_token(raw_token)
+    token.expires_at = timezone.now() + API_TOKEN_LIFETIME
+    token.save()
+    return raw_token
+
+
+def use_api_token(raw_token: str) -> ApiToken | None:
+    """Find the API token a caller presented and record its use.
+
+    Returns:
+        ApiToken | None: The token with its user, or None if it is unknown,
+            expired, or belongs to a deactivated user.
+    """
+    token = get_usable_api_token(_hash_api_token(raw_token))
+    if token is not None:
+        token.last_used_at = timezone.now()
+        token.save(update_fields=["last_used_at"])
+    return token
+
+
+def _hash_api_token(raw_token: str) -> str:
+    """Hash without salt or stretching: the token is 256 random bits."""
+    return hashlib.sha256(raw_token.encode()).hexdigest()
 
 
 def delete_account(user: User) -> None:

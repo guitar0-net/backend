@@ -4,6 +4,8 @@
 
 """Tests for the admin interface of users' accounts."""
 
+import re
+
 import pytest
 from django.contrib import admin
 from django.core.exceptions import PermissionDenied
@@ -13,9 +15,12 @@ from django.urls import reverse
 from faker import Faker
 
 from apps.accounts.admin import SocialAccountAdmin, UserAdmin
+from apps.accounts.models.api_token import ApiToken
 from apps.accounts.models.social_account import SocialAccount
 from apps.accounts.models.user import User
 from apps.accounts.selectors import get_user_by_email
+from apps.accounts.services import use_api_token
+from apps.accounts.tests.factories.api_token import ApiTokenFactory
 
 
 @pytest.fixture
@@ -121,3 +126,53 @@ def test_user_admin_creates_a_user_without_a_password(admin_client: Client) -> N
 
     user = get_user_by_email(email)
     assert user is not None and not user.has_usable_password()
+
+
+@pytest.mark.django_db
+def test_api_token_admin_shows_a_working_token_after_issuing_it(
+    admin_client: Client, staff_user: User
+) -> None:
+    response = admin_client.post(
+        reverse("admin:accounts_apitoken_add"),
+        {"user": staff_user.pk, "name": "Ноутбук Жанны"},
+        follow=True,
+    )
+
+    shown = " ".join(str(message) for message in response.context["messages"])
+    assert any(use_api_token(word) for word in re.findall(r"[\w-]{40,}", shown))
+
+
+@pytest.mark.django_db
+def test_api_token_admin_dont_expose_the_stored_hash(
+    admin_client: Client,
+) -> None:
+    token = ApiTokenFactory.create(name="Сервер «Чайка»")
+
+    response = admin_client.get(
+        reverse("admin:accounts_apitoken_change", args=[token.pk])
+    )
+
+    assert token.token_hash not in response.content.decode()
+
+
+@pytest.mark.django_db
+def test_api_token_admin_dont_offer_tokens_to_ordinary_users(
+    admin_client: Client, common_user: User
+) -> None:
+    admin_client.post(
+        reverse("admin:accounts_apitoken_add"),
+        {"user": common_user.pk, "name": "Чужой ключ"},
+    )
+
+    assert not ApiToken.objects.exists()
+
+
+@pytest.mark.django_db
+def test_api_token_admin_revokes_a_token_by_deleting_it(admin_client: Client) -> None:
+    token = ApiTokenFactory.create(name="Старый ключ")
+
+    admin_client.post(
+        reverse("admin:accounts_apitoken_delete", args=[token.pk]), {"post": "yes"}
+    )
+
+    assert not ApiToken.objects.filter(pk=token.pk).exists()
