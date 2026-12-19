@@ -11,6 +11,7 @@ from django.conf import settings
 from django.db import models
 
 from apps.reports.constants import (
+    CONTENT_VERSIONED_TARGET_TYPES,
     ClientPlatform,
     ReportReason,
     ReportStatus,
@@ -116,3 +117,19 @@ class Report(models.Model):
 
     def __str__(self) -> str:
         return f"{self.get_target_type_display()}: {self.get_reason_display()}"
+
+    @property
+    def client_content_outdated(self) -> bool | None:
+        """Whether the item was edited after the client last synced.
+
+        Such a report may already be fixed. None when it cannot be told: the
+        client sent no version, or the target type does not move the sync
+        version.
+        """
+        if (
+            self.target_type not in CONTENT_VERSIONED_TARGET_TYPES
+            or self.content_version is None
+            or self.target_updated_at is None
+        ):
+            return None
+        return self.content_version < self.target_updated_at
