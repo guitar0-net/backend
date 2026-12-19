@@ -7,10 +7,12 @@
 from datetime import UTC, datetime
 
 import pytest
+from django.core.exceptions import ValidationError
 
 from apps.chords.tests.factories import ChordFactory
 from apps.lessons.models import Lesson
 from apps.lessons.services import (
+    save_lesson,
     touch_lessons_for_chords,
     touch_lessons_for_schemes,
     touch_lessons_for_songs,
@@ -18,6 +20,38 @@ from apps.lessons.services import (
 from apps.lessons.tests.factories import LessonFactory
 from apps.schemes.tests.factories import ImageSchemeFactory
 from apps.songs.tests.factories import SongFactory
+
+
+@pytest.mark.django_db
+def test_save_lesson_persists_changes_to_the_database() -> None:
+    lesson = LessonFactory.create()
+    lesson.description = "Розбираємо бій «шістка» — крок за кроком"
+
+    save_lesson(lesson)
+
+    lesson.refresh_from_db()
+    assert lesson.description == "Розбираємо бій «шістка» — крок за кроком"
+
+
+@pytest.mark.django_db
+def test_save_lesson_moves_the_sync_timestamp() -> None:
+    stale = datetime(2026, 2, 2, tzinfo=UTC)
+    lesson = LessonFactory.create(title="Урок №1: перебір")
+    Lesson.objects.filter(pk=lesson.pk).update(updated_at=stale)
+
+    save_lesson(lesson)
+
+    lesson.refresh_from_db()
+    assert lesson.updated_at > stale
+
+
+@pytest.mark.django_db
+def test_save_lesson_rejects_blank_title() -> None:
+    lesson = LessonFactory.create()
+    lesson.title = ""
+
+    with pytest.raises(ValidationError):
+        save_lesson(lesson)
 
 
 @pytest.mark.django_db
