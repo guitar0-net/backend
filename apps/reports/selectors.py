@@ -5,6 +5,7 @@
 """Selectors for the reports app."""
 
 import uuid
+from collections.abc import Collection
 from dataclasses import dataclass
 from datetime import datetime
 
@@ -36,6 +37,12 @@ def get_report_by_id(report_id: uuid.UUID) -> Report | None:
         Report | None: The report, or None if it was never submitted.
     """
     return Report.objects.filter(pk=report_id).first()
+
+
+def get_reports(statuses: Collection[str]) -> QuerySet[Report]:
+    """Get reports in any of the given statuses, or all if none are given."""
+    reports = Report.objects.order_by("-created_at", "pk")
+    return reports.filter(status__in=statuses) if statuses else reports
 
 
 def get_report_target(target_type: str, target_id: str) -> ReportTarget | None:

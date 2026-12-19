@@ -5,13 +5,18 @@
 """Pytest fixtures for testing the reports app."""
 
 import uuid
+from collections.abc import Callable
 from pathlib import Path
 
 import pytest
+from django.contrib.auth.models import Permission
 from faker import Faker
 from pytest_django.fixtures import Settings
 from rest_framework.test import APIClient
 
+from apps.accounts.models.user import User
+from apps.accounts.services import issue_api_token
+from apps.accounts.tests.factories.api_token import ApiTokenFactory
 from apps.reports.constants import ClientPlatform, ReportReason, ReportTargetType
 from apps.reports.services import ReportSubmission
 from apps.reports.throttling import ReportDeviceRateThrottle
@@ -64,3 +69,19 @@ def device_rate_limit() -> int:
     if allowed is None:
         pytest.fail("the report device scope has no configured rate")
     return allowed
+
+
+@pytest.fixture
+def token_client(staff_user: User) -> Callable[..., APIClient]:
+    """Return a maker of clients holding a staff token with given permissions."""
+
+    def make(*codenames: str) -> APIClient:
+        staff_user.user_permissions.set(
+            Permission.objects.filter(codename__in=codenames)
+        )
+        raw_token = issue_api_token(ApiTokenFactory.build(user=staff_user))
+        client = APIClient()
+        client.credentials(HTTP_AUTHORIZATION=f"Bearer {raw_token}")
+        return client
+
+    return make

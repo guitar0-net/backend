@@ -105,3 +105,14 @@ def set_reports_status(reports: QuerySet[Report], status: str) -> int:
         int: How many reports were updated.
     """
     return reports.update(status=status, updated_at=timezone.now())
+
+
+def process_report(
+    report: Report, *, status: str | None = None, staff_note: str | None = None
+) -> None:
+    """Record staff progress on a report; omitted values stay as they are."""
+    if status is not None:
+        report.status = status
+    if staff_note is not None:
+        report.staff_note = staff_note
+    report.save(update_fields=["status", "staff_note", "updated_at"])

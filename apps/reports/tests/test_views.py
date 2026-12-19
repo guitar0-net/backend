@@ -6,6 +6,7 @@
 
 import string
 import uuid
+from collections.abc import Callable
 from datetime import UTC, timedelta
 
 import pytest
@@ -16,15 +17,19 @@ from rest_framework.test import APIClient
 from rest_framework.throttling import ScopedRateThrottle
 from rest_framework_simplejwt.tokens import AccessToken
 
+from apps.accounts.models.user import User
 from apps.accounts.tests.factories.user import UserFactory
 from apps.chords.tests.factories import ChordFactory
+from apps.lessons.tests.factories import LessonFactory
 from apps.reports.constants import (
     REPORT_CREATE_THROTTLE_SCOPE,
     ClientPlatform,
     ReportReason,
+    ReportStatus,
     ReportTargetType,
 )
 from apps.reports.selectors import get_report_by_id
+from apps.reports.tests.factories import ReportFactory
 from apps.songs.tests.factories import SongFactory
 
 
@@ -366,3 +371,187 @@ def test_report_reasons_flags_feature_requests_as_needing_a_message(
         for reason in app_reasons
         if reason["code"] == ReportReason.FEATURE_REQUEST
     )
+
+
+@pytest.mark.django_db
+def test_staff_report_list_refuses_an_anonymous_caller(api_client: APIClient) -> None:
+    response = api_client.get(reverse("staff-report-list"))
+
+    assert response.status_code == status.HTTP_401_UNAUTHORIZED
+
+
+@pytest.mark.django_db
+def test_staff_report_list_refuses_a_jwt_of_a_superuser(
+    api_client: APIClient, superuser: User
+) -> None:
+    api_client.credentials(
+        HTTP_AUTHORIZATION=f"Bearer {AccessToken.for_user(superuser)}"
+    )
+
+    response = api_client.get(reverse("staff-report-list"))
+
+    assert response.status_code == status.HTTP_401_UNAUTHORIZED
+
+
+@pytest.mark.django_db
+def test_staff_report_list_refuses_staff_without_the_view_permission(
+    token_client: Callable[..., APIClient],
+) -> None:
+    response = token_client("change_song").get(reverse("staff-report-list"))
+
+    assert response.status_code == status.HTTP_403_FORBIDDEN
+
+
+@pytest.mark.django_db
+def test_staff_report_list_refuses_a_token_of_a_user_who_is_not_staff(
+    token_client: Callable[..., APIClient], staff_user: User
+) -> None:
+    client = token_client("view_report")
+    staff_user.is_staff = False
+    staff_user.save()
+
+    response = client.get(reverse("staff-report-list"))
+
+    assert response.status_code == status.HTTP_403_FORBIDDEN
+
+
+@pytest.mark.django_db
+def test_staff_report_list_returns_only_the_requested_statuses(
+    token_client: Callable[..., APIClient],
+) -> None:
+    for report_status in ReportStatus.values:
+        ReportFactory.create(status=report_status)
+
+    response = token_client("view_report").get(
+        reverse("staff-report-list"), {"status": ["new", "in_progress"]}
+    )
+
+    assert {item["status"] for item in response.json()["results"]} == {
+        "new",
+        "in_progress",
+    }
+
+
+@pytest.mark.django_db
+def test_staff_report_list_rejects_an_unknown_status(
+    token_client: Callable[..., APIClient], fake: Faker
+) -> None:
+    response = token_client("view_report").get(
+        reverse("staff-report-list"), {"status": fake.word()}
+    )
+
+    assert response.status_code == status.HTTP_400_BAD_REQUEST
+
+
+@pytest.mark.django_db
+def test_staff_report_detail_dont_disclose_who_sent_the_report(
+    token_client: Callable[..., APIClient], fake: Faker
+) -> None:
+    reporter = UserFactory.create(email=fake.unique.email())
+    report = ReportFactory.create(contact_email=fake.unique.email(), user=reporter)
+
+    body = (
+        token_client("view_report")
+        .get(reverse("staff-report-detail", args=[report.pk]))
+        .content.decode()
+    )
+
+    assert not [
+        secret
+        for secret in (report.contact_email, report.device_id, reporter.email)
+        if secret in body
+    ]
+
+
+@pytest.mark.django_db
+def test_staff_report_detail_shows_the_current_text_of_the_song(
+    token_client: Callable[..., APIClient],
+) -> None:
+    song = SongFactory.create(chord_text="Ніч яка [Am]місячна,\r\nзоряна")
+    report = ReportFactory.create(
+        target_type=ReportTargetType.SONG, target_id=str(song.uuid)
+    )
+
+    response = token_client("view_report").get(
+        reverse("staff-report-detail", args=[report.pk])
+    )
+
+    assert response.json()["target"]["chord_text"] == song.chord_text
+
+
+@pytest.mark.django_db
+def test_staff_report_detail_shows_an_unpublished_lesson(
+    token_client: Callable[..., APIClient],
+) -> None:
+    lesson = LessonFactory.create(title="Чернетка уроку", is_published=False)
+    report = ReportFactory.create(
+        target_type=ReportTargetType.LESSON, target_id=str(lesson.uuid)
+    )
+
+    response = token_client("view_report").get(
+        reverse("staff-report-detail", args=[report.pk])
+    )
+
+    assert response.json()["target"]["title"] == lesson.title
+
+
+@pytest.mark.django_db
+def test_staff_report_detail_has_no_target_for_a_report_about_the_app(
+    token_client: Callable[..., APIClient],
+) -> None:
+    report = ReportFactory.create(target_type=ReportTargetType.APP)
+
+    response = token_client("view_report").get(
+        reverse("staff-report-detail", args=[report.pk])
+    )
+
+    assert response.json()["target"] is None
+
+
+@pytest.mark.django_db
+def test_staff_report_detail_answers_not_found_for_an_unknown_report(
+    token_client: Callable[..., APIClient],
+) -> None:
+    response = token_client("view_report").get(
+        reverse("staff-report-detail", args=[uuid.uuid4()])
+    )
+
+    assert response.status_code == status.HTTP_404_NOT_FOUND
+
+
+@pytest.mark.django_db
+def test_staff_report_detail_changes_the_status(
+    token_client: Callable[..., APIClient],
+) -> None:
+    report = ReportFactory.create(status=ReportStatus.NEW)
+
+    token_client("change_report").patch(
+        reverse("staff-report-detail", args=[report.pk]),
+        {"status": ReportStatus.RESOLVED},
+        format="json",
+    )
+
+    report.refresh_from_db()
+    assert report.status == ReportStatus.RESOLVED
+
+
+@pytest.mark.django_db
+def test_staff_report_detail_dont_let_a_reader_change_the_status(
+    token_client: Callable[..., APIClient],
+) -> None:
+    report = ReportFactory.create(status=ReportStatus.NEW)
+
+    response = token_client("view_report").patch(
+        reverse("staff-report-detail", args=[report.pk]),
+        {"status": ReportStatus.REJECTED},
+        format="json",
+    )
+
+    assert response.status_code == status.HTTP_403_FORBIDDEN
+
+
+@pytest.mark.django_db
+def test_public_schema_dont_mention_the_staff_api(api_client: APIClient) -> None:
+    response = api_client.get(reverse("schema"))
+
+    assert "/staff/" not in response.content.decode()
