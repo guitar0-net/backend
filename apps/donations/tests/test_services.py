@@ -6,6 +6,7 @@
 
 from decimal import Decimal
 from typing import Any
+from uuid import UUID, uuid4
 
 import pytest
 from appstoreserverlibrary.models.Environment import Environment
@@ -59,6 +60,7 @@ def _stub_apple_verify_signed_transaction(  # noqa: PLR0913
     currency: str | None = None,
     revocation_date: int | None = None,
     environment: Environment | None = None,
+    app_account_token: UUID | None = None,
 ) -> None:
     transaction = JWSTransactionDecodedPayload(
         transactionId=transaction_id,
@@ -67,6 +69,7 @@ def _stub_apple_verify_signed_transaction(  # noqa: PLR0913
         currency=currency,
         revocationDate=revocation_date,
         environment=environment,
+        appAccountToken=app_account_token,
     )
     monkeypatch.setattr(
         "apps.donations.services.app_store_client.verify_signed_transaction",
@@ -669,6 +672,34 @@ def test_verify_and_record_purchase_records_apples_sandbox_environment(
     )
 
     assert purchase.environment == "Sandbox"
+
+
+@pytest.mark.django_db
+def test_verify_and_record_purchase_stores_apples_app_account_token(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    product = DonationProductFactory.create()
+    transaction_id = str(uuid4())
+    token = uuid4()
+    _stub_apple_verify_signed_transaction(
+        monkeypatch,
+        transaction_id=transaction_id,
+        product_id=product.product_id,
+        app_account_token=token,
+    )
+
+    purchase = verify_and_record_purchase(
+        platform=Platform.IOS,
+        product_id=product.product_id,
+        store_transaction_id=transaction_id,
+        purchase_token="",
+        signed_transaction_info="jws-пожертвование",
+        user=None,
+        device_id=str(uuid4()),
+    )
+
+    purchase.refresh_from_db()
+    assert purchase.raw_response["appAccountToken"] == str(token)
 
 
 @pytest.mark.django_db
