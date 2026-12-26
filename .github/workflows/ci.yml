@@ -32,7 +32,7 @@ jobs:
         uses: pdm-project/setup-pdm@v4
         with:
           python-version: ${{ matrix.python-version }}
-          version: "2.29.8"
+          version: "2.30.0"
           cache: true
           cache-dependency-path: |
             pdm.lock
@@ -73,7 +73,7 @@ jobs:
         uses: pdm-project/setup-pdm@v4
         with:
           python-version: ${{ matrix.python-version }}
-          version: "2.29.8"
+          version: "2.30.0"
           cache: true
           cache-dependency-path: |
             pdm.lock
@@ -106,7 +106,7 @@ jobs:
         uses: pdm-project/setup-pdm@v4
         with:
           python-version: ${{ matrix.python-version }}
-          version: "2.29.8"
+          version: "2.30.0"
           cache: true
           cache-dependency-path: |
             pdm.lock
@@ -157,7 +157,7 @@ jobs:
         uses: pdm-project/setup-pdm@v4
         with:
           python-version: "3.15"
-          version: "2.29.8"
+          version: "2.30.0"
           cache: true
           cache-dependency-path: |
             pdm.lock
