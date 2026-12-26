@@ -5,7 +5,7 @@
 groups = ["default", "dev", "test"]
 strategy = ["inherit_metadata"]
 lock_version = "4.6.0"
-content_hash = "sha256:778656d687f7f84dfd5c75d4ac60e818f403f388c5b404bc8764f76424f12cf0"
+content_hash = "sha256:925efe134e5a4d51b91b899b85c0b00f919799f4a8095daeb851ded65fd777ee"
 
 [[metadata.targets]]
 requires_python = ">=3.15"
@@ -23,13 +23,13 @@ files = [
 
 [[package]]
 name = "app-store-server-library"
-version = "3.1.2"
-requires_python = "<4,>=3.7"
+version = "4.0.0"
+requires_python = "<4,>=3.8"
 summary = "The App Store Server Library"
 groups = ["default"]
 dependencies = [
     "PyJWT<3,>=2.6.0",
-    "asn1==3.2.0",
+    "asn1==3.3.0",
     "attrs>=21.3.0",
     "cattrs>=23.1.2",
     "cryptography>=43.0.0",
@@ -37,8 +37,8 @@ dependencies = [
     "requests<3,>=2.28.0",
 ]
 files = [
-    {file = "app_store_server_library-3.1.2-py3-none-any.whl", hash = "sha256:8007b3dca89fd08a1123fae2ffdbe7bc72b99a7eabfb0a32e21b45a344159e62"},
-    {file = "app_store_server_library-3.1.2.tar.gz", hash = "sha256:0b9005c93298674c934dfa9bc164cd44bfc3f43a8d0dc3834eaf6f66c3572d45"},
+    {file = "app_store_server_library-4.0.0-py3-none-any.whl", hash = "sha256:f552e73541641bd922193154f1fec074a0b8ed417bb7ea2de52d8423776ba331"},
+    {file = "app_store_server_library-4.0.0.tar.gz", hash = "sha256:f601b8045613f5cfd4ccd887b5fa4772632fef04a2f2b132e60d66d3c0b09777"},
 ]
 
 [[package]]
@@ -65,15 +65,15 @@ files = [
 
 [[package]]
 name = "asn1"
-version = "3.2.0"
+version = "3.3.0"
 summary = "Python-ASN1 is a simple ASN.1 encoder and decoder for Python 2.7+ and 3.5+."
 groups = ["default"]
 dependencies = [
     "enum-compat",
 ]
 files = [
-    {file = "asn1-3.2.0-py2.py3-none-any.whl", hash = "sha256:3c1788508d49f4f101c3c6b842b5a6d0fc9f68e2782e891d41af19bf321fedbb"},
-    {file = "asn1-3.2.0.tar.gz", hash = "sha256:0860ad40bbffd6475d2d54b82f50d9196e31b7cee985812ed9559b40e7d809c7"},
+    {file = "asn1-3.3.0-py2.py3-none-any.whl", hash = "sha256:091c675274fa79535efdd3efd55deff1c3e5dc16e9026a0a683eb5e3bf37cc96"},
+    {file = "asn1-3.3.0.tar.gz", hash = "sha256:0493484b714418c75ffa3810883c3ce2570d6210cea9ce98e3e616b1b99bc494"},
 ]
 
 [[package]]

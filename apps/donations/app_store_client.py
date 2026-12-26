@@ -73,7 +73,7 @@ def verify_signed_transaction(signed_transaction: str) -> JWSTransactionDecodedP
             could not be verified, for either environment.
     """
     try:
-        return _verifier(Environment.PRODUCTION).verify_and_decode_signed_transaction(
+        return _verifier(Environment.PRODUCTION).verify_and_decode_transaction(
             signed_transaction
         )
     except VerificationException as exc:
@@ -81,7 +81,7 @@ def verify_signed_transaction(signed_transaction: str) -> JWSTransactionDecodedP
             raise TransactionVerificationError(str(exc)) from exc
 
     try:
-        return _verifier(Environment.SANDBOX).verify_and_decode_signed_transaction(
+        return _verifier(Environment.SANDBOX).verify_and_decode_transaction(
             signed_transaction
         )
     except VerificationException as exc:

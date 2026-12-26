@@ -7,6 +7,7 @@
 from typing import ClassVar
 
 from django.conf import settings
+from django.core.serializers.json import DjangoJSONEncoder
 from django.db import models
 
 from apps.donations.constants import Platform, PurchaseStatus
@@ -103,7 +104,9 @@ class Purchase(models.Model):
             "Android, which has no equivalent concept on this endpoint."
         ),
     )
-    raw_response = models.JSONField("Сырой ответ стора", default=dict, blank=True)
+    raw_response = models.JSONField(
+        "Сырой ответ стора", default=dict, blank=True, encoder=DjangoJSONEncoder
+    )
     verified_at = models.DateTimeField("Подтверждено", auto_now_add=True)
 
     class Meta:
